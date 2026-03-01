@@ -1,0 +1,752 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+<title>Tamil Nadu — All 38 Districts Satellite Map</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css"/>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+:root{
+  --bg:#050d18; --panel:#0a1628; --border:#1e3a5f;
+  --accent:#f0c100; --cyan:#00d4ff; --green:#4ade80;
+  --red:#ff2d2d; --orange:#ff7a00; --purple:#a78bfa;
+  --text:#c8dff5; --muted:#4a7a9b;
+}
+body{font-family:'Courier New',monospace;background:var(--bg);color:var(--text);height:100vh;display:flex;flex-direction:column;overflow:hidden}
+
+/* ── HEADER ── */
+#hdr{
+  background:var(--panel);border-bottom:1px solid var(--border);
+  padding:0 20px;height:52px;
+  display:flex;align-items:center;justify-content:space-between;
+  flex-shrink:0;z-index:1100;position:relative
+}
+.logo{display:flex;align-items:center;gap:12px}
+.logo-badge{
+  background:linear-gradient(135deg,#f0c100,#ff7a00);
+  color:#000;font-weight:900;font-size:13px;
+  padding:4px 10px;border-radius:6px;letter-spacing:2px
+}
+.logo-title{font-size:17px;font-weight:900;letter-spacing:3px;color:var(--accent)}
+.logo-sub{font-size:8px;color:var(--muted);letter-spacing:2px}
+.hdr-right{display:flex;align-items:center;gap:18px}
+.live-pill{
+  display:flex;align-items:center;gap:7px;
+  background:#0d2a1a;border:1px solid #4ade8055;
+  padding:4px 12px;border-radius:20px
+}
+.live-dot{width:7px;height:7px;border-radius:50%;background:var(--green);box-shadow:0 0 8px var(--green);animation:blink 1.4s ease infinite}
+.live-lbl{font-size:9px;color:var(--green);letter-spacing:1.5px;font-weight:700}
+#clock{font-size:11px;color:var(--muted)}
+#cursor-coords{font-size:10px;color:var(--muted)}
+#cursor-coords span{color:var(--text)}
+
+/* ── TOOLBAR ── */
+#toolbar{
+  background:#080f1e;border-bottom:1px solid #1a2f4a;
+  padding:6px 20px;display:flex;align-items:center;gap:8px;
+  flex-shrink:0;overflow-x:auto;white-space:nowrap
+}
+.tb-lbl{font-size:8px;color:var(--muted);letter-spacing:2px;flex-shrink:0}
+.tb-sep{width:1px;height:22px;background:var(--border);flex-shrink:0;margin:0 4px}
+.lb-btn{
+  background:none;border:1px solid var(--border);color:#6b8aaa;
+  padding:4px 12px;border-radius:4px;font-size:9px;
+  font-family:'Courier New',monospace;cursor:pointer;
+  transition:all .2s;white-space:nowrap;flex-shrink:0
+}
+.lb-btn:hover{border-color:#f0c10077;color:var(--accent)}
+.lb-btn.active{background:#f0c10022;border-color:var(--accent);color:var(--accent);font-weight:700}
+.dist-btn{
+  background:none;border:1px solid var(--border);color:#6b8aaa;
+  padding:4px 10px;border-radius:4px;font-size:9px;
+  font-family:'Courier New',monospace;cursor:pointer;
+  transition:all .2s;white-space:nowrap;flex-shrink:0
+}
+.dist-btn:hover{border-color:var(--cyan);color:var(--cyan);background:#00d4ff11}
+.icon-btn{
+  background:var(--panel);border:1px solid var(--border);
+  color:var(--text);width:28px;height:28px;border-radius:4px;
+  font-size:13px;display:flex;align-items:center;justify-content:center;
+  cursor:pointer;flex-shrink:0;transition:all .2s
+}
+.icon-btn:hover{background:var(--border)}
+
+/* ── BODY LAYOUT ── */
+#body{flex:1;display:flex;overflow:hidden;position:relative}
+
+/* ── LEFT DISTRICT PANEL ── */
+#dist-panel{
+  width:240px;background:var(--panel);border-right:1px solid var(--border);
+  display:flex;flex-direction:column;flex-shrink:0;z-index:600;
+  transition:width .3s
+}
+#dist-panel.collapsed{width:0;overflow:hidden}
+#dp-header{
+  padding:12px 14px 8px;border-bottom:1px solid var(--border);flex-shrink:0
+}
+.dp-title{font-size:8px;color:var(--muted);letter-spacing:2px;margin-bottom:6px}
+#dist-search{
+  width:100%;background:#060e1a;border:1px solid var(--border);
+  color:var(--text);padding:6px 10px;border-radius:4px;
+  font-family:'Courier New',monospace;font-size:10px;outline:none
+}
+#dist-search:focus{border-color:var(--cyan)}
+#dp-count{font-size:9px;color:var(--muted);margin-top:6px}
+
+#dist-list{flex:1;overflow-y:auto;padding:6px 8px}
+#dist-list::-webkit-scrollbar{width:3px;background:#060e1a}
+#dist-list::-webkit-scrollbar-thumb{background:var(--border);border-radius:2px}
+
+.d-item{
+  display:flex;align-items:center;gap:8px;
+  padding:7px 8px;border-radius:4px;cursor:pointer;
+  border:1px solid transparent;margin-bottom:3px;
+  transition:all .15s
+}
+.d-item:hover{background:#1e3a5f22;border-color:var(--border)}
+.d-item.active{background:#f0c10015;border-color:#f0c10055}
+.d-dot{width:10px;height:10px;border-radius:50%;flex-shrink:0;border:1.5px solid rgba(0,0,0,.3)}
+.d-name{font-size:10px;color:var(--text);flex:1}
+.d-hq{font-size:8px;color:var(--muted)}
+.d-num{font-size:9px;color:var(--muted);font-weight:700}
+
+/* ── MAP ── */
+#map-wrap{flex:1;position:relative;overflow:hidden}
+#map{width:100%;height:100%}
+
+/* ── RIGHT INFO PANEL ── */
+#info-panel{
+  width:0;background:var(--panel);border-left:1px solid var(--border);
+  overflow:hidden;transition:width .3s;flex-shrink:0;z-index:600
+}
+#info-panel.open{width:260px}
+#ip-inner{width:260px;padding:16px;overflow-y:auto;height:100%}
+#ip-inner::-webkit-scrollbar{width:3px;background:#060e1a}
+#ip-inner::-webkit-scrollbar-thumb{background:var(--border)}
+.ip-tag{font-size:8px;color:var(--muted);letter-spacing:2px;margin-bottom:4px}
+.ip-name{font-size:20px;font-weight:900;margin-bottom:2px}
+.ip-hq{font-size:11px;color:var(--muted);margin-bottom:14px}
+.ip-row{display:flex;justify-content:space-between;padding:7px 0;border-bottom:1px solid #1e3a5f44;font-size:11px}
+.ip-row:last-child{border-bottom:none}
+.ip-lbl{color:var(--muted)}
+.ip-val{font-weight:700}
+.ip-section{font-size:8px;color:var(--muted);letter-spacing:2px;margin:14px 0 8px}
+.ip-tag-list{display:flex;flex-wrap:wrap;gap:4px}
+.ip-tag-item{
+  background:#1e3a5f;color:#8aa8c8;
+  padding:2px 8px;border-radius:3px;font-size:9px
+}
+.close-ip{
+  position:absolute;top:12px;right:12px;
+  background:none;border:1px solid var(--border);color:var(--muted);
+  width:24px;height:24px;border-radius:4px;cursor:pointer;font-size:12px
+}
+
+/* ── SCAN OVERLAY ── */
+#scan-wrap{position:absolute;top:0;left:0;right:0;bottom:0;pointer-events:none;z-index:400}
+.scan-beam{
+  position:absolute;left:0;right:0;height:2px;
+  background:linear-gradient(90deg,transparent 0%,#00d4ff44 30%,#00d4ffcc 50%,#00d4ff44 70%,transparent 100%);
+  box-shadow:0 0 12px #00d4ff55;
+  animation:scanY 8s linear infinite
+}
+.corner-mk{position:absolute;width:18px;height:18px;opacity:.5}
+.corner-mk::before,.corner-mk::after{content:'';position:absolute;background:var(--cyan)}
+.ctl{top:8px;left:8px}.ctl::before{top:0;left:0;width:2px;height:12px}.ctl::after{top:0;left:0;width:12px;height:2px}
+.ctr{top:8px;right:8px}.ctr::before{top:0;right:0;width:2px;height:12px}.ctr::after{top:0;right:0;width:12px;height:2px}
+.cbl{bottom:8px;left:8px}.cbl::before{bottom:0;left:0;width:2px;height:12px}.cbl::after{bottom:0;left:0;width:12px;height:2px}
+.cbr{bottom:8px;right:8px}.cbr::before{bottom:0;right:0;width:2px;height:12px}.cbr::after{bottom:0;right:0;width:12px;height:2px}
+
+/* ── ZOOM HUD ── */
+#zoom-hud{
+  position:absolute;bottom:18px;right:18px;z-index:700;
+  display:flex;flex-direction:column;gap:4px
+}
+.zh-btn{
+  background:var(--panel);border:1px solid var(--border);
+  color:var(--text);width:32px;height:32px;border-radius:6px;
+  font-size:16px;display:flex;align-items:center;justify-content:center;
+  cursor:pointer;transition:all .2s;box-shadow:0 4px 12px #0008
+}
+.zh-btn:hover{background:var(--border);color:var(--accent)}
+
+/* ── BOTTOM STRIP ── */
+#bottom-strip{
+  position:absolute;bottom:18px;left:50%;transform:translateX(-50%);
+  z-index:700;background:#0a1628ee;border:1px solid var(--border);
+  border-radius:8px;padding:8px 18px;
+  display:flex;gap:22px;align-items:center;
+  backdrop-filter:blur(8px);font-size:9px
+}
+.bs-item{display:flex;flex-direction:column;align-items:center;gap:2px}
+.bs-val{font-size:15px;font-weight:900}
+.bs-lbl{color:var(--muted);letter-spacing:1px}
+
+/* ── MINI-MAP TOGGLE ── */
+#minimap-toggle{
+  position:absolute;top:12px;right:18px;z-index:700;
+  background:var(--panel);border:1px solid var(--border);
+  color:var(--text);padding:6px 12px;border-radius:6px;
+  font-size:9px;font-family:'Courier New',monospace;cursor:pointer;
+  letter-spacing:1px;transition:all .2s
+}
+#minimap-toggle:hover{border-color:var(--accent);color:var(--accent)}
+
+/* ── LOADING ── */
+#loading{
+  position:absolute;inset:0;background:#050d18cc;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  z-index:2000;backdrop-filter:blur(4px)
+}
+.ld-ring{
+  width:64px;height:64px;border-radius:50%;
+  border:3px solid var(--border);
+  border-top-color:var(--accent);
+  animation:spin .8s linear infinite;margin-bottom:18px
+}
+.ld-txt{font-size:12px;color:var(--accent);letter-spacing:3px}
+.ld-sub{font-size:9px;color:var(--muted);margin-top:6px;letter-spacing:1px}
+
+/* LEAFLET OVERRIDES */
+.leaflet-control-zoom{display:none!important}
+.leaflet-control-attribution{
+  background:#0a1628cc!important;color:var(--muted)!important;
+  font-size:8px!important;font-family:'Courier New',monospace!important
+}
+.leaflet-control-attribution a{color:var(--muted)!important}
+.leaflet-popup-content-wrapper{
+  background:#0a1628!important;border:1px solid var(--border)!important;
+  border-radius:8px!important;color:var(--text)!important;
+  font-family:'Courier New',monospace!important;
+  box-shadow:0 8px 32px #000c!important
+}
+.leaflet-popup-tip{background:#0a1628!important}
+.leaflet-popup-content{margin:14px 16px!important;font-size:11px}
+.leaflet-popup-close-button{color:var(--muted)!important}
+
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes scanY{0%{top:0;opacity:1}95%{opacity:.8}100%{top:100%;opacity:0}}
+</style>
+</head>
+<body>
+
+<!-- HEADER -->
+<div id="hdr">
+  <div class="logo">
+    <div class="logo-badge">TN</div>
+    <div>
+      <div class="logo-title">TAMILNADU DISTRICT ATLAS</div>
+      <div class="logo-sub">ALL 38 DISTRICTS · SATELLITE · INCH BY INCH</div>
+    </div>
+  </div>
+  <div class="hdr-right">
+    <div id="cursor-coords">LAT <span id="c-lat">11.1271</span>° &nbsp; LNG <span id="c-lng">78.6569</span>° &nbsp;|&nbsp; ZOOM <span id="c-zoom">7</span></div>
+    <div class="live-pill"><div class="live-dot"></div><div class="live-lbl">LIVE SAT</div></div>
+    <div id="clock"></div>
+  </div>
+</div>
+
+<!-- TOOLBAR -->
+<div id="toolbar">
+  <span class="tb-lbl">LAYER:</span>
+  <button class="lb-btn active" id="b-sat" onclick="setLayer('sat')">🛰 SATELLITE</button>
+  <button class="lb-btn" id="b-hyb" onclick="setLayer('hyb')">🗺 HYBRID</button>
+  <button class="lb-btn" id="b-ter" onclick="setLayer('ter')">⛰ TERRAIN</button>
+  <button class="lb-btn" id="b-str" onclick="setLayer('str')">🛣 STREET</button>
+  <button class="lb-btn" id="b-dark" onclick="setLayer('dark')">🌑 DARK</button>
+
+  <div class="tb-sep"></div>
+  <span class="tb-lbl">JUMP:</span>
+  <button class="dist-btn" onclick="flyTo(11.1271,78.6569,7,'Tamil Nadu')">◈ Full State</button>
+  <button class="dist-btn" onclick="flyTo(13.0827,80.2707,12,'Chennai')">Chennai</button>
+  <button class="dist-btn" onclick="flyTo(10.9094,76.9558,12,'Coimbatore')">Coimbatore</button>
+  <button class="dist-btn" onclick="flyTo(9.9252,78.1198,12,'Madurai')">Madurai</button>
+  <button class="dist-btn" onclick="flyTo(11.6643,78.1460,12,'Salem')">Salem</button>
+  <button class="dist-btn" onclick="flyTo(10.7905,78.7047,12,'Tiruchirappalli')">Trichy</button>
+  <button class="dist-btn" onclick="flyTo(8.7139,77.7567,12,'Tirunelveli')">Tirunelveli</button>
+  <button class="dist-btn" onclick="flyTo(8.0883,77.5385,13,'Kanyakumari')">Kanyakumari</button>
+
+  <div class="tb-sep"></div>
+  <button class="icon-btn" onclick="togglePanel()" title="District List">☰</button>
+  <button class="icon-btn" onclick="toggleScan()" id="scan-btn" title="Scan Beam">📡</button>
+  <button class="icon-btn" onclick="toggleBoundaries()" id="bnd-btn" title="Boundaries">⬡</button>
+  <button class="icon-btn" onclick="toggleLabels()" id="lbl-btn" title="Labels">🏷</button>
+  <button class="icon-btn" onclick="map.setView([11.1271,78.6569],7)" title="Reset View">⟳</button>
+</div>
+
+<!-- BODY -->
+<div id="body">
+
+  <!-- LOADING -->
+  <div id="loading">
+    <div class="ld-ring"></div>
+    <div class="ld-txt">LOADING DISTRICT DATA</div>
+    <div class="ld-sub">INITIALISING 38 DISTRICTS...</div>
+  </div>
+
+  <!-- LEFT PANEL -->
+  <div id="dist-panel">
+    <div id="dp-header">
+      <div class="dp-title">◈ ALL 38 DISTRICTS</div>
+      <input id="dist-search" placeholder="Search district..." oninput="filterDistricts(this.value)"/>
+      <div id="dp-count">Showing 38 of 38</div>
+    </div>
+    <div id="dist-list"></div>
+  </div>
+
+  <!-- MAP -->
+  <div id="map-wrap">
+    <div id="map"></div>
+
+    <!-- Scan overlay -->
+    <div id="scan-wrap">
+      <div class="scan-beam" id="scan-beam"></div>
+      <div class="corner-mk ctl"></div>
+      <div class="corner-mk ctr"></div>
+      <div class="corner-mk cbl"></div>
+      <div class="corner-mk cbr"></div>
+    </div>
+
+    <!-- Zoom HUD -->
+    <div id="zoom-hud">
+      <button class="zh-btn" onclick="map.zoomIn()">+</button>
+      <button class="zh-btn" onclick="map.zoomOut()">−</button>
+      <button class="zh-btn" style="font-size:11px" onclick="map.setView([11.1271,78.6569],7)">TN</button>
+    </div>
+
+    <!-- Bottom stats -->
+    <div id="bottom-strip">
+      <div class="bs-item"><div class="bs-val" style="color:var(--accent)">38</div><div class="bs-lbl">DISTRICTS</div></div>
+      <div class="bs-item"><div class="bs-val" style="color:var(--cyan)">1,076</div><div class="bs-lbl">KM COAST</div></div>
+      <div class="bs-item"><div class="bs-val" style="color:var(--green)">1,30,058</div><div class="bs-lbl">KM² AREA</div></div>
+      <div class="bs-item"><div class="bs-val" style="color:var(--purple)">7.72 Cr</div><div class="bs-lbl">POPULATION</div></div>
+      <div class="bs-item"><div class="bs-val" style="color:var(--orange)" id="sel-district">—</div><div class="bs-lbl">SELECTED</div></div>
+    </div>
+  </div>
+
+  <!-- RIGHT INFO PANEL -->
+  <div id="info-panel">
+    <div id="ip-inner" style="position:relative">
+      <button class="close-ip" onclick="closeInfo()">✕</button>
+      <div id="ip-content"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ══════════════════════════════════════════════════════════════════
+// ALL 38 TAMIL NADU DISTRICTS — Complete Data
+// ══════════════════════════════════════════════════════════════════
+const DISTRICTS = [
+  { id:1,  name:'Ariyalur',        hq:'Ariyalur',        lat:11.1400, lng:79.0800, area:1949,   pop:'7.54L',   density:387,  taluk:4,  vil:481,  color:'#ff6b6b', known:'Cement & Limestone',   rivers:['Kollidam'],         crops:['Paddy','Sugarcane'],   colleges:12 },
+  { id:2,  name:'Chengalpattu',    hq:'Chengalpattu',    lat:12.6921, lng:79.9760, area:2940,   pop:'24.56L',  density:835,  taluk:7,  vil:980,  color:'#ffa94d', known:'IT Corridor',          rivers:['Palar'],            crops:['Paddy','Vegetables'],  colleges:68 },
+  { id:3,  name:'Chennai',         hq:'Chennai',         lat:13.0827, lng:80.2707, area:426,    pop:'87.23L',  density:26903,taluk:3,  vil:0,    color:'#f0c100', known:'Capital & Port City',  rivers:['Cooum','Adyar'],    crops:['Urban'],               colleges:140 },
+  { id:4,  name:'Coimbatore',      hq:'Coimbatore',      lat:11.0168, lng:76.9558, area:7469,   pop:'34.58L',  density:463,  taluk:12, vil:1533, color:'#69db7c', known:'Manchester of India',  rivers:['Noyyal','Bhavani'],  crops:['Cotton','Maize'],      colleges:180 },
+  { id:5,  name:'Cuddalore',       hq:'Cuddalore',       lat:11.7480, lng:79.7680, area:3678,   pop:'26.05L',  density:708,  taluk:9,  vil:1243, color:'#38d9a9', known:'Industrial Corridor',  rivers:['Pennaiyar','Vellar'],crops:['Paddy','Sugarcane'],   colleges:35 },
+  { id:6,  name:'Dharmapuri',      hq:'Dharmapuri',      lat:12.1288, lng:78.1574, area:4497,   pop:'15.06L',  density:335,  taluk:8,  vil:832,  color:'#74c0fc', known:'Mango Capital',        rivers:['Thenpennai'],       crops:['Mango','Banana'],      colleges:22 },
+  { id:7,  name:'Dindigul',        hq:'Dindigul',        lat:10.3624, lng:77.9695, area:6266,   pop:'21.59L',  density:345,  taluk:14, vil:1241, color:'#a9e34b', known:'Locks & Tannery',      rivers:['Shanmuganathi'],    crops:['Banana','Paddy'],      colleges:40 },
+  { id:8,  name:'Erode',           hq:'Erode',           lat:11.3410, lng:77.7172, area:5723,   pop:'22.51L',  density:393,  taluk:8,  vil:892,  color:'#ffe066', known:'Textile & Turmeric',   rivers:['Bhavani','Cauvery'],crops:['Turmeric','Cotton'],   colleges:45 },
+  { id:9,  name:'Kallakurichi',    hq:'Kallakurichi',    lat:11.7381, lng:78.9601, area:3554,   pop:'13.69L',  density:385,  taluk:7,  vil:627,  color:'#ffc9c9', known:'Sugar Industry',       rivers:['Gomukhi'],          crops:['Sugarcane','Paddy'],   colleges:18 },
+  { id:10, name:'Kancheepuram',    hq:'Kancheepuram',    lat:12.8342, lng:79.7036, area:1672,   pop:'11.66L',  density:697,  taluk:5,  vil:380,  color:'#e8d5b7', known:'Silk City & Temples',  rivers:['Palar'],            crops:['Paddy','Silk'],        colleges:32 },
+  { id:11, name:'Kanyakumari',     hq:'Nagercoil',       lat:8.0883,  lng:77.5385, area:1684,   pop:'18.63L',  density:1107, taluk:5,  vil:697,  color:'#a9e9f5', known:'Southernmost Tip',     rivers:['Thamirabarani'],    crops:['Coconut','Banana'],    colleges:55 },
+  { id:12, name:'Karur',           hq:'Karur',           lat:10.9601, lng:78.0766, area:2895,   pop:'10.64L',  density:368,  taluk:6,  vil:632,  color:'#c3fae8', known:'Bus Body Building',    rivers:['Amaravathi','Noyyal'],crops:['Cotton','Paddy'],      colleges:20 },
+  { id:13, name:'Krishnagiri',     hq:'Krishnagiri',     lat:12.5266, lng:78.2138, area:5143,   pop:'18.79L',  density:365,  taluk:7,  vil:856,  color:'#d8f5a2', known:'Mango & Silk',        rivers:['Ponnaiyar'],        crops:['Mango','Sericulture'], colleges:28 },
+  { id:14, name:'Madurai',         hq:'Madurai',         lat:9.9252,  lng:78.1198, area:3741,   pop:'30.38L',  density:812,  taluk:13, vil:579,  color:'#b197fc', known:'Temple City',          rivers:['Vaigai'],           crops:['Paddy','Jasmine'],     colleges:95 },
+  { id:15, name:'Mayiladuthurai',  hq:'Mayiladuthurai',  lat:11.1020, lng:79.6510, area:1597,   pop:'9.16L',   density:574,  taluk:5,  vil:505,  color:'#ffec99', known:'Temple Heritage',      rivers:['Cauvery'],          crops:['Paddy','Banana'],      colleges:15 },
+  { id:16, name:'Nagapattinam',    hq:'Nagapattinam',    lat:10.7672, lng:79.8420, area:2715,   pop:'16.16L',  density:595,  taluk:7,  vil:1130, color:'#74c0fc', known:'Coastal & Port',       rivers:['Cauvery'],          crops:['Paddy','Fish'],        colleges:22 },
+  { id:17, name:'Namakkal',        hq:'Namakkal',        lat:11.2189, lng:78.1674, area:3363,   pop:'17.22L',  density:512,  taluk:7,  vil:738,  color:'#ff8787', known:'Poultry & Lorry',     rivers:['Cauvery'],          crops:['Coconut','Banana'],    colleges:30 },
+  { id:18, name:'Nilgiris',        hq:'Udhagamandalam', lat:11.4064, lng:76.6932, area:2542,   pop:'7.35L',   density:289,  taluk:7,  vil:136,  color:'#63e6be', known:'Tea & Tourism',        rivers:['Moyar'],            crops:['Tea','Coffee'],        colleges:18 },
+  { id:19, name:'Perambalur',      hq:'Perambalur',      lat:11.2330, lng:78.8800, area:1752,   pop:'5.65L',   density:323,  taluk:5,  vil:295,  color:'#ffd8a8', known:'Limestone Region',     rivers:['Vellar'],           crops:['Paddy','Groundnut'],   colleges:10 },
+  { id:20, name:'Pudukkottai',     hq:'Pudukkottai',     lat:10.3797, lng:78.8200, area:4651,   pop:'16.19L',  density:348,  taluk:12, vil:1263, color:'#e9fac8', known:'Granite & Agri',      rivers:['Amaravathi'],       crops:['Paddy','Groundnut'],   colleges:25 },
+  { id:21, name:'Ramanathapuram',  hq:'Ramanathapuram',  lat:9.3639,  lng:78.8300, area:4175,   pop:'13.37L',  density:320,  taluk:11, vil:472,  color:'#a5d8ff', known:'Pearl & Fisheries',    rivers:[''],                 crops:['Pearl Millet','Fish'], colleges:20 },
+  { id:22, name:'Ranipet',         hq:'Ranipet',         lat:12.9229, lng:79.3300, area:2186,   pop:'12.10L',  density:554,  taluk:6,  vil:540,  color:'#ffdeeb', known:'Leather Industry',     rivers:['Palar'],            crops:['Paddy','Groundnut'],   colleges:22 },
+  { id:23, name:'Salem',           hq:'Salem',           lat:11.6643, lng:78.1460, area:5245,   pop:'34.82L',  density:664,  taluk:8,  vil:1035, color:'#d0bfff', known:'Steel City',           rivers:['Cauvery','Tirumanimuttar'],crops:['Turmeric','Paddy'],colleges:65 },
+  { id:24, name:'Sivaganga',       hq:'Sivaganga',       lat:9.8453,  lng:78.4800, area:4189,   pop:'13.39L',  density:320,  taluk:9,  vil:705,  color:'#c5f6fa', known:'Handloom & Karaikudi', rivers:['Vaigai'],           crops:['Paddy','Cotton'],      colleges:28 },
+  { id:25, name:'Tenkasi',         hq:'Tenkasi',         lat:8.9600,  lng:77.3200, area:2759,   pop:'14.07L',  density:510,  taluk:7,  vil:625,  color:'#b2f2bb', known:'Courtallam Waterfalls',rivers:['Chittar'],          crops:['Paddy','Banana'],      colleges:20 },
+  { id:26, name:'Thanjavur',       hq:'Thanjavur',       lat:10.7870, lng:79.1378, area:3413,   pop:'24.02L',  density:703,  taluk:14, vil:1285, color:'#ffb347', known:'Rice Bowl of TN',      rivers:['Cauvery','Vennar'], crops:['Paddy','Banana'],      colleges:45 },
+  { id:27, name:'Theni',           hq:'Theni',           lat:10.0104, lng:77.4770, area:2889,   pop:'12.43L',  density:430,  taluk:5,  vil:548,  color:'#87ceeb', known:'Grapes & Banana Belt',rivers:['Vaigai','Suruliyar'],crops:['Grapes','Banana'],     colleges:22 },
+  { id:28, name:'Thiruvallur',     hq:'Thiruvallur',     lat:13.1434, lng:79.9071, area:3422,   pop:'37.28L',  density:1089, taluk:9,  vil:910,  color:'#ffa07a', known:'Industrial Suburb',    rivers:['Palar','Kosasthalaiyar'],crops:['Paddy','Vegetables'],colleges:55 },
+  { id:29, name:'Thiruvarur',      hq:'Thiruvarur',      lat:10.7726, lng:79.6369, area:2166,   pop:'12.65L',  density:584,  taluk:8,  vil:762,  color:'#98fb98', known:'Cauvery Delta',        rivers:['Cauvery'],          crops:['Paddy'],               colleges:14 },
+  { id:30, name:'Thoothukudi',     hq:'Thoothukudi',     lat:8.7642,  lng:78.1348, area:4621,   pop:'17.50L',  density:379,  taluk:8,  vil:718,  color:'#40e0d0', known:'Pearl City & Port',    rivers:['Thamirabarani'],    crops:['Cotton','Pearl Millet'],colleges:35 },
+  { id:31, name:'Tiruchirappalli', hq:'Tiruchirappalli', lat:10.7905, lng:78.7047, area:4404,   pop:'27.22L',  density:618,  taluk:10, vil:1012, color:'#ff7f7f', known:'Rock Fort City',       rivers:['Cauvery','Kollidam'],crops:['Paddy','Sugarcane'],   colleges:75 },
+  { id:32, name:'Tirunelveli',     hq:'Tirunelveli',     lat:8.7139,  lng:77.7567, area:6761,   pop:'30.72L',  density:455,  taluk:13, vil:1118, color:'#ff69b4', known:'City of Nectar',       rivers:['Thamirabarani'],    crops:['Paddy','Banana'],      colleges:80 },
+  { id:33, name:'Tirupattur',      hq:'Tirupattur',      lat:12.4958, lng:78.5735, area:2180,   pop:'11.11L',  density:510,  taluk:6,  vil:530,  color:'#dda0dd', known:'Sericulture Hub',      rivers:['Palar'],            crops:['Sericulture','Paddy'], colleges:20 },
+  { id:34, name:'Tiruppur',        hq:'Tiruppur',        lat:11.1085, lng:77.3411, area:5203,   pop:'24.79L',  density:477,  taluk:8,  vil:907,  color:'#e6e6fa', known:'Knitwear Capital',     rivers:['Noyyal'],           crops:['Cotton','Coconut'],    colleges:50 },
+  { id:35, name:'Tiruvannāmalai',  hq:'Tiruvannamalai',  lat:12.2253, lng:79.0747, area:6191,   pop:'24.64L',  density:398,  taluk:16, vil:1270, color:'#ffdab9', known:'Arunachala Shiva',     rivers:['Pennaiyar'],        crops:['Paddy','Groundnut'],   colleges:38 },
+  { id:36, name:'Vellore',         hq:'Vellore',         lat:12.9165, lng:79.1325, area:2589,   pop:'16.15L',  density:623,  taluk:5,  vil:770,  color:'#f4a460', known:'Medical City & Fort',  rivers:['Palar'],            crops:['Paddy','Groundnut'],   colleges:45 },
+  { id:37, name:'Villupuram',      hq:'Villupuram',      lat:11.9401, lng:79.4861, area:7221,   pop:'21.48L',  density:297,  taluk:11, vil:1786, color:'#cd853f', known:'Largest District',     rivers:['Ponnaiyar','Gingee'],crops:['Paddy','Sugarcane'],   colleges:30 },
+  { id:38, name:'Virudhunagar',    hq:'Virudhunagar',    lat:9.5882,  lng:77.9624, area:4283,   pop:'19.55L',  density:456,  taluk:10, vil:614,  color:'#da70d6', known:'Fireworks & Match Industry',rivers:['Vaigai'],    crops:['Cotton','Chilli'],     colleges:42 },
+];
+
+// ══════════════════════════════════════════════════════════════════
+// MAP INIT
+// ══════════════════════════════════════════════════════════════════
+const map = L.map('map',{center:[11.1271,78.6569],zoom:7,zoomControl:false,attributionControl:true});
+
+const LAYERS = {
+  sat:  L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{attribution:'© Esri Satellite',maxZoom:20}),
+  hyb:  L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{attribution:'© Esri Hybrid',maxZoom:20}),
+  ter:  L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}',{attribution:'© Esri Topo',maxZoom:20}),
+  str:  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap',maxZoom:20}),
+  dark: L.tileLayer('https://tiles.stadiamaps.com/tiles/alidade_smooth_dark/{z}/{x}/{y}{r}.png',{attribution:'© Stadia Maps',maxZoom:20}),
+};
+const hybLabel = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',{opacity:.9,maxZoom:20});
+
+LAYERS.sat.addTo(map);
+let curLayer = 'sat';
+
+function setLayer(t){
+  Object.values(LAYERS).forEach(l=>{if(map.hasLayer(l))map.removeLayer(l)});
+  if(map.hasLayer(hybLabel))map.removeLayer(hybLabel);
+  LAYERS[t].addTo(map);
+  if(t==='hyb')hybLabel.addTo(map);
+  document.querySelectorAll('.lb-btn').forEach(b=>b.classList.remove('active'));
+  document.getElementById('b-'+t).classList.add('active');
+  curLayer=t;
+}
+
+// ══════════════════════════════════════════════════════════════════
+// DISTRICT CIRCLES (Approximate coverage)
+// ══════════════════════════════════════════════════════════════════
+let selectedDist = null;
+let boundariesOn = true;
+let labelsOn     = true;
+
+const distLayers = [];
+const labelGroup = L.layerGroup().addTo(map);
+const circleGroup= L.layerGroup().addTo(map);
+
+DISTRICTS.forEach(d=>{
+  // Radius approximated from area (sqrt(area/π) in km → meters)
+  const r = Math.sqrt(d.area / Math.PI) * 1000 * 0.85;
+
+  const circle = L.circle([d.lat, d.lng], {
+    radius: r,
+    color: d.color,
+    weight: 1.8,
+    opacity: 0.9,
+    fillColor: d.color,
+    fillOpacity: 0.08,
+    className: `dist-circle dist-${d.id}`,
+  });
+
+  circle.bindTooltip(`<b style="color:${d.color}">${d.name}</b><br><span style="color:#8aa8c8;font-size:9px">${d.hq} HQ</span>`,{
+    permanent:false, direction:'top', className:'leaflet-tooltip',
+    offset:[0,-6],
+  });
+
+  circle.on('click', ()=>{ zoomDistrict(d); showInfo(d); });
+  circle.on('mouseover', function(){
+    this.setStyle({fillOpacity:0.25, weight:2.5});
+  });
+  circle.on('mouseout', function(){
+    if(selectedDist!==d.id) this.setStyle({fillOpacity:0.08, weight:1.8});
+  });
+
+  circleGroup.addLayer(circle);
+  distLayers[d.id] = circle;
+
+  // Permanent label
+  const label = L.marker([d.lat, d.lng],{
+    icon: L.divIcon({
+      className:'',
+      html:`<div style="
+        color:${d.color};font-size:9px;font-weight:700;
+        font-family:'Courier New',monospace;
+        text-shadow:0 0 4px #000,0 0 8px #000;
+        white-space:nowrap;letter-spacing:.5px;
+        pointer-events:none;
+        text-align:center;
+      ">${d.name}</div>`,
+      iconSize:[120,16], iconAnchor:[60,8],
+    }),
+    interactive:false,
+    zIndexOffset:-100,
+  });
+  labelGroup.addLayer(label);
+});
+
+// ══════════════════════════════════════════════════════════════════
+// TRY TO LOAD REAL GEOJSON BOUNDARIES
+// ══════════════════════════════════════════════════════════════════
+let geojsonLayer = null;
+const GEOJSON_URLS = [
+  'https://raw.githubusercontent.com/datameet/maps/master/Districts/tamilnadu.geojson',
+];
+
+function tryLoadGeoJSON(urls, idx){
+  if(idx>=urls.length){ hideLoading(); return; }
+  fetch(urls[idx])
+    .then(r=>{ if(!r.ok) throw new Error('HTTP '+r.status); return r.json(); })
+    .then(data=>{
+      if(geojsonLayer) map.removeLayer(geojsonLayer);
+      geojsonLayer = L.geoJSON(data,{
+        style: feature=>{
+          const name = (feature.properties.DISTRICT||feature.properties.district||'').trim();
+          const d = DISTRICTS.find(x=>x.name.toLowerCase().includes(name.toLowerCase())||name.toLowerCase().includes(x.name.toLowerCase()));
+          return {
+            color: d?d.color:'#4a7a9b',
+            weight:1.8, opacity:0.9,
+            fillColor: d?d.color:'#4a7a9b',
+            fillOpacity:0.1,
+          };
+        },
+        onEachFeature:(feature,layer)=>{
+          const name = (feature.properties.DISTRICT||feature.properties.district||'').trim();
+          const d = DISTRICTS.find(x=>x.name.toLowerCase().includes(name.toLowerCase())||name.toLowerCase().includes(x.name.toLowerCase()));
+          layer.on({
+            mouseover(e){e.target.setStyle({fillOpacity:.28,weight:2.5})},
+            mouseout(e){ if(selectedDist!==d?.id) e.target.setStyle({fillOpacity:.1,weight:1.8}) },
+            click(){ if(d){zoomDistrict(d);showInfo(d)} },
+          });
+          if(d){
+            layer.bindTooltip(`<b style="color:${d.color}">${d.name}</b><br><span style="color:#8aa8c8;font-size:9px">${d.hq} HQ · ${d.area} km²</span>`,
+              {direction:'top',className:'leaflet-tooltip',offset:[0,-4]});
+          }
+        }
+      }).addTo(map);
+      // Remove circles since we have real boundaries
+      map.removeLayer(circleGroup);
+      hideLoading();
+    })
+    .catch(()=>{ tryLoadGeoJSON(urls, idx+1); });
+}
+
+tryLoadGeoJSON(GEOJSON_URLS, 0);
+
+setTimeout(hideLoading, 3500); // fallback
+
+function hideLoading(){
+  const el = document.getElementById('loading');
+  if(el){ el.style.opacity='0'; el.style.transition='opacity .4s'; setTimeout(()=>el.remove(), 400); }
+}
+
+// ══════════════════════════════════════════════════════════════════
+// CITY MARKERS
+// ══════════════════════════════════════════════════════════════════
+const cityData = [
+  {name:'Chennai',     lat:13.0827, lng:80.2707, icon:'🏙', color:'#f0c100'},
+  {name:'Coimbatore', lat:10.9094, lng:76.9558, icon:'🏭', color:'#60a5fa'},
+  {name:'Madurai',    lat:9.9252,  lng:78.1198, icon:'🛕', color:'#4ade80'},
+  {name:'Salem',      lat:11.6643, lng:78.1460, icon:'⚙',  color:'#a78bfa'},
+  {name:'Trichy',     lat:10.7905, lng:78.7047, icon:'🏰', color:'#00d4ff'},
+  {name:'Tirunelveli',lat:8.7139,  lng:77.7567, icon:'🌿', color:'#ff7a00'},
+  {name:'Vellore',    lat:12.9165, lng:79.1325, icon:'🏥', color:'#f472b6'},
+  {name:'Ooty',       lat:11.4064, lng:76.6932, icon:'🌿', color:'#34d399'},
+  {name:'Kanyakumari',lat:8.0883,  lng:77.5385, icon:'🌊', color:'#38bdf8'},
+  {name:'Thanjavur',  lat:10.7870, lng:79.1378, icon:'🎭', color:'#fb923c'},
+];
+
+const cityGroup = L.layerGroup().addTo(map);
+cityData.forEach(c=>{
+  L.marker([c.lat,c.lng],{
+    icon: L.divIcon({
+      className:'',
+      html:`<div style="
+        background:${c.color}22;border:2px solid ${c.color};
+        width:30px;height:30px;border-radius:50%;
+        display:flex;align-items:center;justify-content:center;font-size:14px;
+        box-shadow:0 0 10px ${c.color}66,0 4px 10px #0008;
+        cursor:pointer;backdrop-filter:blur(4px);
+      ">${c.icon}</div>`,
+      iconSize:[30,30], iconAnchor:[15,15],
+    }),
+  }).bindTooltip(`<span style="color:${c.color};font-weight:700">${c.name}</span>`,
+    {direction:'top',offset:[0,-8]}).addTo(cityGroup);
+});
+
+// ══════════════════════════════════════════════════════════════════
+// RIVERS
+// ══════════════════════════════════════════════════════════════════
+const rivers = [
+  {name:'Cauvery',      path:[[12.35,77.58],[11.20,78.45],[10.90,78.90],[10.79,79.50],[10.80,79.85]], col:'#38bdf8'},
+  {name:'Vaigai',       path:[[10.30,77.40],[9.93,78.12],[9.60,78.60],[9.27,78.83]],  col:'#60a5fa'},
+  {name:'Thamirabarani',path:[[8.96,77.35],[8.71,77.72],[8.60,77.90],[8.57,78.13]],   col:'#34d399'},
+  {name:'Palar',        path:[[12.95,79.30],[12.70,79.60],[12.50,79.90]],             col:'#a9e34b'},
+  {name:'Pennaiyar',    path:[[12.20,78.85],[11.90,79.20],[11.75,79.70]],             col:'#ffe066'},
+  {name:'Noyyal',       path:[[11.00,77.00],[11.05,77.50],[10.96,78.08]],             col:'#ffa94d'},
+];
+const riverGroup = L.layerGroup().addTo(map);
+rivers.forEach(r=>{
+  L.polyline(r.path,{color:r.col,weight:2,opacity:.65,dashArray:'1 5'})
+    .bindTooltip(`<span style="color:${r.col}">~ ${r.name} River</span>`,{direction:'top'})
+    .addTo(riverGroup);
+});
+
+// ══════════════════════════════════════════════════════════════════
+// DISTRICT LIST PANEL
+// ══════════════════════════════════════════════════════════════════
+function buildDistrictList(filter=''){
+  const list = document.getElementById('dist-list');
+  const filtered = DISTRICTS.filter(d=>d.name.toLowerCase().includes(filter.toLowerCase())||d.hq.toLowerCase().includes(filter.toLowerCase()));
+  document.getElementById('dp-count').textContent=`Showing ${filtered.length} of 38`;
+  list.innerHTML = filtered.map(d=>`
+    <div class="d-item" id="di-${d.id}" onclick="distClick(${d.id})">
+      <div class="d-dot" style="background:${d.color}"></div>
+      <div style="flex:1;min-width:0">
+        <div class="d-name">${d.name}</div>
+        <div class="d-hq">${d.hq} HQ</div>
+      </div>
+      <div class="d-num">${d.id}</div>
+    </div>
+  `).join('');
+}
+buildDistrictList();
+
+function filterDistricts(v){ buildDistrictList(v); }
+
+function distClick(id){
+  const d = DISTRICTS.find(x=>x.id===id);
+  if(!d) return;
+  zoomDistrict(d);
+  showInfo(d);
+  document.querySelectorAll('.d-item').forEach(el=>el.classList.remove('active'));
+  const el = document.getElementById('di-'+id);
+  if(el){ el.classList.add('active'); el.scrollIntoView({block:'nearest',behavior:'smooth'}); }
+}
+
+// ══════════════════════════════════════════════════════════════════
+// ZOOM & INFO
+// ══════════════════════════════════════════════════════════════════
+function zoomDistrict(d){
+  map.flyTo([d.lat, d.lng], 11, {duration:1.6, easeLinearity:.25});
+  selectedDist = d.id;
+  document.getElementById('sel-district').textContent = d.name;
+  if(distLayers[d.id]){
+    distLayers[d.id].setStyle({fillOpacity:.28, weight:2.5});
+  }
+}
+
+function flyTo(lat,lng,zoom,name){
+  map.flyTo([lat,lng],zoom,{duration:1.8,easeLinearity:.25});
+  document.getElementById('sel-district').textContent = name||'—';
+}
+
+function showInfo(d){
+  document.getElementById('ip-content').innerHTML = `
+    <div class="ip-tag">◈ DISTRICT ${String(d.id).padStart(2,'0')}</div>
+    <div class="ip-name" style="color:${d.color}">${d.name}</div>
+    <div class="ip-hq">🏛 HQ: ${d.hq}</div>
+
+    <div class="ip-section">◼ GEOGRAPHY</div>
+    <div class="ip-row"><span class="ip-lbl">Area</span><span class="ip-val">${d.area.toLocaleString()} km²</span></div>
+    <div class="ip-row"><span class="ip-lbl">Taluks</span><span class="ip-val">${d.taluk}</span></div>
+    <div class="ip-row"><span class="ip-lbl">Villages</span><span class="ip-val">${d.vil||'Urban'}</span></div>
+    <div class="ip-row"><span class="ip-lbl">Latitude</span><span class="ip-val" style="color:var(--cyan)">${d.lat}°N</span></div>
+    <div class="ip-row"><span class="ip-lbl">Longitude</span><span class="ip-val" style="color:var(--cyan)">${d.lng}°E</span></div>
+
+    <div class="ip-section">◼ DEMOGRAPHICS</div>
+    <div class="ip-row"><span class="ip-lbl">Population</span><span class="ip-val" style="color:var(--green)">${d.pop}</span></div>
+    <div class="ip-row"><span class="ip-lbl">Density</span><span class="ip-val">${d.density.toLocaleString()}/km²</span></div>
+    <div class="ip-row"><span class="ip-lbl">Colleges</span><span class="ip-val">${d.colleges}+</span></div>
+
+    <div class="ip-section">◼ ECONOMY</div>
+    <div class="ip-row"><span class="ip-lbl">Known For</span><span class="ip-val" style="color:${d.color};font-size:10px">${d.known}</span></div>
+
+    <div class="ip-section">◼ RIVERS</div>
+    <div class="ip-tag-list">${(d.rivers||[]).filter(Boolean).map(r=>`<span class="ip-tag-item" style="color:var(--cyan)">~ ${r}</span>`).join('')||'<span class="ip-tag-item">No major river</span>'}</div>
+
+    <div class="ip-section">◼ CROPS</div>
+    <div class="ip-tag-list">${(d.crops||[]).map(c=>`<span class="ip-tag-item" style="color:var(--green)">🌾 ${c}</span>`).join('')}</div>
+
+    <div style="margin-top:14px;display:flex;gap:8px">
+      <button onclick="flyTo(${d.lat},${d.lng},11,'${d.name}')" style="
+        flex:1;background:#f0c10022;border:1px solid #f0c10055;
+        color:var(--accent);padding:7px;border-radius:4px;
+        font-family:'Courier New',monospace;font-size:9px;cursor:pointer;letter-spacing:1px
+      ">▶ ZOOM IN</button>
+      <button onclick="flyTo(${d.lat},${d.lng},14,'${d.name}')" style="
+        flex:1;background:#00d4ff11;border:1px solid #00d4ff33;
+        color:var(--cyan);padding:7px;border-radius:4px;
+        font-family:'Courier New',monospace;font-size:9px;cursor:pointer;letter-spacing:1px
+      ">⊕ STREET LEVEL</button>
+    </div>
+  `;
+  document.getElementById('info-panel').classList.add('open');
+}
+
+function closeInfo(){
+  document.getElementById('info-panel').classList.remove('open');
+  selectedDist=null;
+  document.getElementById('sel-district').textContent='—';
+  document.querySelectorAll('.d-item').forEach(el=>el.classList.remove('active'));
+}
+
+// ══════════════════════════════════════════════════════════════════
+// TOGGLES
+// ══════════════════════════════════════════════════════════════════
+let panelOpen=true;
+function togglePanel(){
+  panelOpen=!panelOpen;
+  document.getElementById('dist-panel').classList.toggle('collapsed',!panelOpen);
+}
+
+let scanOn=true;
+function toggleScan(){
+  scanOn=!scanOn;
+  const b=document.getElementById('scan-beam');
+  b.style.animationPlayState=scanOn?'running':'paused';
+  b.style.opacity=scanOn?'1':'0';
+  document.getElementById('scan-btn').style.opacity=scanOn?'1':'.4';
+}
+
+function toggleBoundaries(){
+  if(map.hasLayer(circleGroup)) map.removeLayer(circleGroup);
+  else circleGroup.addTo(map);
+  if(geojsonLayer){
+    if(map.hasLayer(geojsonLayer)) map.removeLayer(geojsonLayer);
+    else geojsonLayer.addTo(map);
+  }
+  document.getElementById('bnd-btn').style.opacity=
+    map.hasLayer(circleGroup)||map.hasLayer(geojsonLayer)?'1':'.4';
+}
+
+function toggleLabels(){
+  if(map.hasLayer(labelGroup)) map.removeLayer(labelGroup);
+  else labelGroup.addTo(map);
+  document.getElementById('lbl-btn').style.opacity=map.hasLayer(labelGroup)?'1':'.4';
+}
+
+// ══════════════════════════════════════════════════════════════════
+// MAP EVENTS
+// ══════════════════════════════════════════════════════════════════
+map.on('mousemove', e=>{
+  document.getElementById('c-lat').textContent=e.latlng.lat.toFixed(5);
+  document.getElementById('c-lng').textContent=e.latlng.lng.toFixed(5);
+});
+map.on('zoomend',()=>{
+  const z=map.getZoom();
+  document.getElementById('c-zoom').textContent=z;
+  // Show labels only when zoomed in enough
+  if(z>=8) labelGroup.addTo(map);
+  else if(map.hasLayer(labelGroup)) map.removeLayer(labelGroup);
+});
+
+// Right-click to measure (simple)
+map.on('contextmenu', e=>{
+  L.popup()
+    .setLatLng(e.latlng)
+    .setContent(`<div>
+      <div style="font-size:8px;color:var(--muted);letter-spacing:2px;margin-bottom:6px">📍 COORDINATES</div>
+      <div>LAT: <span style="color:var(--cyan)">${e.latlng.lat.toFixed(6)}°</span></div>
+      <div>LNG: <span style="color:var(--cyan)">${e.latlng.lng.toFixed(6)}°</span></div>
+    </div>`)
+    .openOn(map);
+});
+
+// ══════════════════════════════════════════════════════════════════
+// CLOCK (IST)
+// ══════════════════════════════════════════════════════════════════
+function tick(){
+  const now=new Date(new Date().getTime()+(5.5*3600000));
+  document.getElementById('clock').textContent=
+    now.toISOString().replace('T',' ').slice(0,19)+' IST';
+}
+tick(); setInterval(tick,1000);
+</script>
+</body>
+</html>
